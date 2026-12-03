@@ -1763,21 +1763,32 @@ function writeAiCache(k,v){const now=Date.now();aiCache.set(k,{t:now,v});
   try{const store=ls.get(GEM_CACHE_LS,{});store[k]={t:now,v};const keys=Object.keys(store);
     if(keys.length>60){keys.sort((a,b)=>(store[a]?.t||0)-(store[b]?.t||0));for(let i=0;i<keys.length-60;i++)delete store[keys[i]]}
     ls.set(GEM_CACHE_LS,store)}catch(e){}}
-function parseAiJson(raw){
-  let s=String(raw||"").replace(/<think>[\s\S]*?<\/think>/gi,"").trim();
-  s=s.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/i,"").trim();
-  try{return JSON.parse(s)}catch(e){}
+function parseAIJson(rawText,expectArray=false){
+  let s=String(rawText||"").replace(/<think>[\s\S]*?<\/think>/gi,"").trim();
+  s=s.replace(/```(?:json)?/gi,"").trim();
+  const unwrap=v=>{
+    if(expectArray&&v&&typeof v==="object"&&!Array.isArray(v)){
+      const arr=Object.values(v).find(Array.isArray);
+      if(arr)return arr;
+    }
+    return v;
+  };
+  let lastErr=null;
+  try{return unwrap(JSON.parse(s))}catch(e){lastErr=e}
   const iObj=s.indexOf("{"),iArr=s.indexOf("[");
   const start=iObj===-1?iArr:iArr===-1?iObj:Math.min(iObj,iArr);
   const end=start===iArr?s.lastIndexOf("]"):s.lastIndexOf("}");
-  if(start!==-1&&end>start){try{return JSON.parse(s.slice(start,end+1))}catch(e){}}
-  throw{code:"invalid_json"};
+  if(start!==-1&&end>start){
+    try{return unwrap(JSON.parse(s.slice(start,end+1)))}catch(e){lastErr=e}
+  }
+  throw lastErr||new Error("Invalid JSON");
 }
 async function ask(prompt,cache={gcTime:864e5},tier="default"){
   if(TW&&typeof prompt==="string")prompt+=TWN;
   const prov=getAiProv(),apiKey=getAiKey(prov);
   if(!apiKey){updateNotice();throw{code:"no_key"}}
   const model=getAiModel(prov);
+  const expectArray=typeof prompt==="string"&&/Reply\s+ONLY\s+JSON\s*:\s*\[/i.test(prompt);
   const useCache=cache!==false;
   const ttl=(cache&&typeof cache==="object"&&cache.gcTime)?cache.gcTime:864e5;
   const ck=useCache?hashStr(prov+"\0"+model+"\0"+prompt):null;
@@ -1785,15 +1796,17 @@ async function ask(prompt,cache={gcTime:864e5},tier="default"){
   let res,data=null,raw="";
   try{
     if(prov==="groq"){
+      const body={model,temperature:0.4,max_tokens:4096,messages:[
+        {role:"system",content:"You are a language teacher API. Always respond with valid JSON only, no markdown, no explanation."},
+        {role:"user",content:prompt}]};
+      if(!expectArray)body.response_format={type:"json_object"};
       res=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",
         headers:{"Content-Type":"application/json","Authorization":"Bearer "+apiKey},
-        body:JSON.stringify({model,temperature:0.4,messages:[
-          {role:"system",content:"You are a helpful language teacher. Reply with ONLY valid raw JSON matching the user's schema. Do not include markdown fences or any extra commentary."},
-          {role:"user",content:prompt}]})});
+        body:JSON.stringify(body)});
     }else{
       const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.4}})});
+        body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.4,maxOutputTokens:8192}})});
     }
   }catch(e){throw{code:"network"}}
   try{data=await res.json()}catch(e){}
@@ -1807,12 +1820,18 @@ async function ask(prompt,cache={gcTime:864e5},tier="default"){
   }
   if(prov==="groq"){
     raw=data?.choices?.[0]?.message?.content||"";
-    if(!raw)throw{code:"invalid_json"};
+    if(!raw){console.error("[AI Parse Error]",{rawText:raw,error:"Empty Groq content",data});throw{code:"invalid_json"}}
   }else{
     raw=(data?.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
-    if(!raw)throw{code:data?.promptFeedback?.blockReason?"refused":"invalid_json"};
+    if(!raw){
+      const blocked=data?.promptFeedback?.blockReason;
+      if(!blocked)console.error("[AI Parse Error]",{rawText:raw,error:"Empty Gemini content",data});
+      throw{code:blocked?"refused":"invalid_json"};
+    }
   }
-  const parsed=parseAiJson(raw);
+  let parsed;
+  try{parsed=parseAIJson(raw,expectArray)}
+  catch(error){console.error("[AI Parse Error]",{rawText:raw,error});throw{code:"invalid_json"}}
   if(ck)writeAiCache(ck,parsed);
   return parsed;
 }
