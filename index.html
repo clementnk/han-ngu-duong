@@ -965,7 +965,7 @@ footer{max-width:1280px}
         <span class="cnt" id="cnt">0/100</span></div>
       <div class="srow" id="trRow"><span>Tiếng Việt sẽ dịch sang:</span><div class="seg" role="tablist" id="trSeg" style="padding:3px"><button type="button" role="tab" data-s="cn" aria-selected="true">Giản thể · Đại lục</button><button type="button" role="tab" data-s="tw" aria-selected="false">Phồn thể · Đài Loan</button></div></div>
     </form>
-    <div class="notice" id="notice" hidden>Chưa có Gemini API Key. Hãy mở <button type="button" class="lnk" id="noticeSetBtn">Cài đặt (⚙)</button> để nhập khóa API Google Gemini của bạn. Ví dụ mẫu, bài tập và hoạt ảnh nét chữ vẫn dùng được bình thường.</div>
+    <div class="notice" id="notice" hidden>Chưa có API Key cho AI. Hãy mở <button type="button" class="lnk" id="noticeSetBtn">Cài đặt (⚙)</button> để nhập khóa API (hỗ trợ <b>Groq miễn phí nhiều lượt</b> hoặc <b>Google Gemini</b>). Ví dụ mẫu, bài tập và hoạt ảnh nét chữ vẫn dùng được bình thường.</div>
     <div id="out"></div>
     <div id="detail"></div>
     <div class="sec">
@@ -1101,10 +1101,17 @@ footer{max-width:1280px}
     <div class="mhead"><h2 id="setT">Cài đặt AI &amp; Dữ liệu</h2><span class="sp"></span><button class="xbtn" data-close="settingsModal" aria-label="Đóng">×</button></div>
     <div class="setbody">
       <div class="setsec">
-        <h3>1. Kết nối Gemini AI</h3>
-        <p class="small">API Key chỉ lưu cục bộ trên trình duyệt của bạn (<code>localStorage</code>) và gọi trực tiếp Google Gemini API.</p>
+        <h3>1. Kết nối AI (Groq / Google Gemini)</h3>
         <div class="setfld">
-          <label for="gemKeyIn">Gemini API Key</label>
+          <label>Nhà cung cấp AI</label>
+          <div class="seg" role="tablist" id="aiProvSeg">
+            <button type="button" role="tab" data-prov="groq" aria-selected="false">Groq (Miễn phí nhiều lượt)</button>
+            <button type="button" role="tab" data-prov="gemini" aria-selected="true">Google Gemini</button>
+          </div>
+        </div>
+        <p class="small" id="aiProvHint">API Key chỉ lưu cục bộ trên trình duyệt của bạn (<code>localStorage</code>) và gọi trực tiếp API.</p>
+        <div class="setfld">
+          <label for="gemKeyIn" id="aiKeyLbl">Gemini API Key</label>
           <div class="setrow">
             <input class="setin" id="gemKeyIn" type="password" placeholder="Dán API Key (AIza…)" autocomplete="off" autocapitalize="off" spellcheck="false">
             <button class="btn sm ghost" id="gemKeyVis" type="button">Hiện</button>
@@ -1114,11 +1121,7 @@ footer{max-width:1280px}
         <div class="setfld">
           <label for="gemModelSel">Chọn Model có sẵn</label>
           <div class="setrow">
-            <select class="setin" id="gemModelSel">
-              <option value="gemini-2.5-flash">gemini-2.5-flash (Khuyên dùng)</option>
-              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Nhanh, tiết kiệm)</option>
-              <option value="gemini-2.5-pro">gemini-2.5-pro (Suy luận sâu)</option>
-            </select>
+            <select class="setin" id="gemModelSel"></select>
             <button class="btn sm ghost" id="gemLoadModels" type="button">Kiểm tra &amp; Tải danh sách model</button>
           </div>
         </div>
@@ -1734,13 +1737,23 @@ const dayNum=Math.floor((Date.now()-new Date().getTimezoneOffset()*6e4)/864e5);
   $("#novMeta").textContent=new Date().toLocaleDateString("vi-VN",{weekday:"long",day:"numeric",month:"numeric"});
   $("#novel").innerHTML=`<div class="scroll"><div class="txt zh" lang="${langOf(p.t)}">${hzWrap(p.t,p.t)}</div></div><div class="src">${LAT?`<i><b>${esc(p.w)}</b></i> · ${esc(p.a)}`:LG==="ja"?`『<b class="zh">${esc(p.w)}</b>』 · <span class="zh">${esc(p.a)}</span>`:`《<b class="zh">${esc(p.w)}</b>》 · <span class="zh">${esc(p.a)}</span>`} · ${p.y}</div><div class="vi">${esc(p.v)}</div><div class="keys">${p.k.map(k=>`<span class="key"><span class="zh">${k[0]}</span>${py(k[1])}<i>${esc(k[2])}</i></span>`).join("")}</div><div><button class="btn sm mint" data-an="${esc(clip(p.t))}">Phân tích đoạn này</button></div>`})();
 
-/* ---------- Google Gemini REST API ---------- */
-const GEM_KEY_LS="hnd-gemini-key",GEM_MOD_LS="hnd-gemini-model",GEM_CACHE_LS="hnd-ai-cache",GEM_DEF_MODEL="gemini-2.5-flash";
-const getGemKey=()=>{try{return (localStorage.getItem(GEM_KEY_LS)||"").trim()}catch(e){return ""}};
-const setGemKey=k=>{try{if(k)localStorage.setItem(GEM_KEY_LS,k.trim());else localStorage.removeItem(GEM_KEY_LS)}catch(e){}};
-const getGemModel=()=>{try{return (localStorage.getItem(GEM_MOD_LS)||"").trim()||GEM_DEF_MODEL}catch(e){return GEM_DEF_MODEL}};
-const setGemModel=m=>{try{const v=(m||"").trim();if(v)localStorage.setItem(GEM_MOD_LS,v);else localStorage.removeItem(GEM_MOD_LS)}catch(e){}};
-function updateNotice(){const n=$("#notice");if(n)n.hidden=!!getGemKey()}
+/* ---------- AI REST API (Google Gemini & Groq) ---------- */
+const AI_PROV_LS="hnd-ai-provider",GEM_CACHE_LS="hnd-ai-cache";
+const AI_CFG={
+  gemini:{name:"Google Gemini",keyLs:"hnd-gemini-key",modLs:"hnd-gemini-model",defModel:"gemini-2.5-flash",ph:"Dán Gemini API Key (AIza…)",
+    hint:'Lấy key miễn phí tại <a class="lnk" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Key chỉ lưu cục bộ trên máy bạn.',
+    presets:[["gemini-2.5-flash","gemini-2.5-flash (Cân bằng)"],["gemini-2.5-flash-lite","gemini-2.5-flash-lite (Nhanh, hạn mức cao hơn)"],["gemini-2.5-pro","gemini-2.5-pro (Suy luận sâu)"]]},
+  groq:{name:"Groq",keyLs:"hnd-groq-key",modLs:"hnd-groq-model",defModel:"llama-3.3-70b-versatile",ph:"Dán Groq API Key (gsk_…)",
+    hint:'Lấy key miễn phí không cần thẻ tại <a class="lnk" href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> (30 lượt/phút, 1.000+ lượt/ngày).',
+    presets:[["llama-3.3-70b-versatile","llama-3.3-70b-versatile (Ổn định, đa năng)"],["qwen/qwen3-32b","qwen/qwen3-32b (Rất giỏi tiếng Trung)"],["meta-llama/llama-4-scout-17b-16e-instruct","llama-4-scout-17b (Rất nhanh)"],["openai/gpt-oss-120b","gpt-oss-120b (Mạnh)"]]}
+};
+const getAiProv=()=>{try{const v=(localStorage.getItem(AI_PROV_LS)||"").trim();return AI_CFG[v]?v:"gemini"}catch(e){return "gemini"}};
+const setAiProv=p=>{try{if(AI_CFG[p])localStorage.setItem(AI_PROV_LS,p)}catch(e){}};
+const getAiKey=(p=getAiProv())=>{try{return (localStorage.getItem(AI_CFG[p].keyLs)||"").trim()}catch(e){return ""}};
+const setAiKey=(k,p=getAiProv())=>{try{if(k)localStorage.setItem(AI_CFG[p].keyLs,k.trim());else localStorage.removeItem(AI_CFG[p].keyLs)}catch(e){}};
+const getAiModel=(p=getAiProv())=>{try{return (localStorage.getItem(AI_CFG[p].modLs)||"").trim()||AI_CFG[p].defModel}catch(e){return AI_CFG[p].defModel}};
+const setAiModel=(m,p=getAiProv())=>{try{const v=(m||"").trim();if(v)localStorage.setItem(AI_CFG[p].modLs,v);else localStorage.removeItem(AI_CFG[p].modLs)}catch(e){}};
+function updateNotice(){const n=$("#notice");if(n)n.hidden=!!getAiKey()}
 updateNotice();
 const aiCache=new Map();
 function hashStr(s){let h1=0x811c9dc5,h2=0xdeadbeef;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,0x01000193);h2=Math.imul(h2^c,0x85ebca6b)}return (h1>>>0).toString(36)+"_"+(h2>>>0).toString(36)+"_"+s.length}
@@ -1750,22 +1763,39 @@ function writeAiCache(k,v){const now=Date.now();aiCache.set(k,{t:now,v});
   try{const store=ls.get(GEM_CACHE_LS,{});store[k]={t:now,v};const keys=Object.keys(store);
     if(keys.length>60){keys.sort((a,b)=>(store[a]?.t||0)-(store[b]?.t||0));for(let i=0;i<keys.length-60;i++)delete store[keys[i]]}
     ls.set(GEM_CACHE_LS,store)}catch(e){}}
+function parseAiJson(raw){
+  let s=String(raw||"").replace(/<think>[\s\S]*?<\/think>/gi,"").trim();
+  s=s.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/i,"").trim();
+  try{return JSON.parse(s)}catch(e){}
+  const iObj=s.indexOf("{"),iArr=s.indexOf("[");
+  const start=iObj===-1?iArr:iArr===-1?iObj:Math.min(iObj,iArr);
+  const end=start===iArr?s.lastIndexOf("]"):s.lastIndexOf("}");
+  if(start!==-1&&end>start){try{return JSON.parse(s.slice(start,end+1))}catch(e){}}
+  throw{code:"invalid_json"};
+}
 async function ask(prompt,cache={gcTime:864e5},tier="default"){
   if(TW&&typeof prompt==="string")prompt+=TWN;
-  const apiKey=getGemKey();
+  const prov=getAiProv(),apiKey=getAiKey(prov);
   if(!apiKey){updateNotice();throw{code:"no_key"}}
-  const model=getGemModel();
+  const model=getAiModel(prov);
   const useCache=cache!==false;
   const ttl=(cache&&typeof cache==="object"&&cache.gcTime)?cache.gcTime:864e5;
-  const ck=useCache?hashStr(model+"\0"+prompt):null;
+  const ck=useCache?hashStr(prov+"\0"+model+"\0"+prompt):null;
   if(ck){const hit=readAiCache(ck,ttl);if(hit!==undefined)return JSON.parse(JSON.stringify(hit))}
-  const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  let res;
+  let res,data=null,raw="";
   try{
-    res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.4}})});
+    if(prov==="groq"){
+      res=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",
+        headers:{"Content-Type":"application/json","Authorization":"Bearer "+apiKey},
+        body:JSON.stringify({model,temperature:0.4,messages:[
+          {role:"system",content:"You are a helpful language teacher. Reply with ONLY valid raw JSON matching the user's schema. Do not include markdown fences or any extra commentary."},
+          {role:"user",content:prompt}]})});
+    }else{
+      const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.4}})});
+    }
   }catch(e){throw{code:"network"}}
-  let data=null;
   try{data=await res.json()}catch(e){}
   if(!res.ok){
     const msg=data?.error?.message||"";
@@ -1775,25 +1805,28 @@ async function ask(prompt,cache={gcTime:864e5},tier="default"){
     if(res.status>=500)throw{code:"unavailable",detail:msg};
     throw{code:"api_error",detail:msg||`HTTP ${res.status}`};
   }
-  const raw=(data?.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
-  if(!raw){throw{code:data?.promptFeedback?.blockReason?"refused":"invalid_json"}}
-  const cleaned=raw.trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/i,"").trim();
-  let parsed;
-  try{parsed=JSON.parse(cleaned)}catch(e){throw{code:"invalid_json"}}
+  if(prov==="groq"){
+    raw=data?.choices?.[0]?.message?.content||"";
+    if(!raw)throw{code:"invalid_json"};
+  }else{
+    raw=(data?.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
+    if(!raw)throw{code:data?.promptFeedback?.blockReason?"refused":"invalid_json"};
+  }
+  const parsed=parseAiJson(raw);
   if(ck)writeAiCache(ck,parsed);
   return parsed;
 }
 const ERR={
-  no_key:"Chưa có Gemini API Key. Hãy mở Cài đặt (⚙) để nhập khóa API của bạn.",
-  bad_key:"Gemini API Key không hợp lệ hoặc không có quyền truy cập (401/403). Hãy kiểm tra lại trong Cài đặt (⚙).",
+  no_key:"Chưa có API Key. Hãy mở Cài đặt (⚙) để nhập khóa API (Groq hoặc Google Gemini).",
+  bad_key:"API Key không hợp lệ hoặc không có quyền truy cập (401/403). Hãy kiểm tra lại trong Cài đặt (⚙).",
   bad_model:"Không tìm thấy model đã chọn (404). Hãy mở Cài đặt (⚙) để tải danh sách và chọn lại model.",
-  rate_limited:"Đã hết lượt gọi miễn phí hoặc gửi yêu cầu quá nhanh (429). Đợi một lát rồi thử lại.",
+  rate_limited:"Đã hết lượt gọi miễn phí hoặc gửi quá nhanh (429). Đợi một lát hoặc chuyển sang Groq trong Cài đặt (⚙).",
   network:"Lỗi kết nối mạng. Hãy kiểm tra Internet rồi thử lại.",
   invalid_json:"Kết quả AI trả về chưa đúng định dạng JSON. Hãy thử lại.",
-  unavailable:"Máy chủ Gemini đang bận hoặc tạm thời không phản hồi. Hãy thử lại sau.",
+  unavailable:"Máy chủ AI đang bận hoặc tạm thời không phản hồi. Hãy thử lại sau.",
   refused:"Nội dung này bị AI từ chối xử lý. Hãy thử câu khác."
 };
-const errMsg=e=>ERR[e&&e.code]||(e&&e.detail?`Lỗi Gemini API: ${e.detail}`:"Có lỗi kết nối. Hãy thử lại.");
+const errMsg=e=>ERR[e&&e.code]||(e&&e.detail?`Lỗi API: ${e.detail}`:"Có lỗi kết nối. Hãy thử lại.");
 const P_AN=t=>!ZH?P_AN_X(t):`You are a senior Chinese teacher for Vietnamese learners. Analyze this Chinese input (Simplified or Traditional; keep the input's script in every Chinese field): """${t}"""
 Reply with ONLY one JSON object:
 {"translation":"natural Vietnamese translation","literal":"short word-by-word Vietnamese gloss","hsk":3,"pattern":["subject","adverbial","predicate","object"],"chunks":[{"text":"exact substring of the input","role":"subject|predicate|object|adverbial|attributive|complement|particle|conjunction|other","vi":"Vietnamese meaning of this chunk","words":[{"w":"word","py":"pinyin with tone marks","vi":"Vietnamese meaning here","pos":"Vietnamese part of speech","hsk":1}]}],"notes":[{"title":"grammar point incl. Chinese pattern","vi":"1-2 Vietnamese sentences with a tiny example"}],"regional":[{"cn":"mainland word/usage","tw":"Taiwan word/usage","cnm":"Vietnamese meaning/reading on the mainland","twm":"Vietnamese meaning/reading in Taiwan","vi":"Vietnamese warning for the learner"}]}
@@ -2963,15 +2996,19 @@ function renderHome(){if(!$("#kpis"))return;
   $("#lvBars").innerHTML=nC?levels.map((l,i)=>`<div class="lvrow"><span class="lb">${l===7?"Khác":esc(lvShort(l))}</span><span class="tr2"><i style="width:${(cnt[i]/mx*100).toFixed(1)}%;--hc:${HSK[l]||HSK[7]}"></i></span><span class="n">${cnt[i]}</span></div>`).join(""):`<p class="small" style="margin:0">Chưa có thẻ nào. Vào <b>Tra cứu</b>, chọn một từ và bấm “Thu phục”.</p>`;
   const tb=$("#tabBadge");if(tb)tb.textContent=nS?String(nS):"";
   const set=(id,t)=>{const e=$(id);if(e)e.textContent=t};
-  set("#duelBtnSt",nC>=4?`${G.wins||0} trận thắng`:`Cần 4 thẻ · đang có ${nC}`);set("#chatBtnSt",`Cấp độ ${hskName(lvl)}`);set("#gardenBtnSt",`${gch}/1000 ký tự · ${planted?"đã trồng hôm nay":"chưa trồng hôm nay"}`);set("#bagTileSt",`${nC} thẻ · ${G.blanks} thẻ mẫu · ${G.coins} vàng`);set("#codeBtnSt","");set("#setTileSt",getGemKey()?`Đã kết nối · ${getGemModel()}`:"Chưa nhập Gemini API Key")}
+  set("#duelBtnSt",nC>=4?`${G.wins||0} trận thắng`:`Cần 4 thẻ · đang có ${nC}`);set("#chatBtnSt",`Cấp độ ${hskName(lvl)}`);set("#gardenBtnSt",`${gch}/1000 ký tự · ${planted?"đã trồng hôm nay":"chưa trồng hôm nay"}`);set("#bagTileSt",`${nC} thẻ · ${G.blanks} thẻ mẫu · ${G.coins} vàng`);set("#codeBtnSt","");set("#setTileSt",getAiKey()?`${AI_CFG[getAiProv()].name} · ${getAiModel()}`:"Chưa nhập API Key")}
 
-/* ---------- Settings (Gemini AI & JSON Backup/Restore) ---------- */
-const PRESET_MODELS=["gemini-2.5-flash","gemini-2.5-flash-lite","gemini-2.5-pro"];
+/* ---------- Settings (AI Providers & JSON Backup/Restore) ---------- */
+let editProv=getAiProv();
 function paintBackupStats(){
   const el=$("#backupStats");if(!el)return;
   const fs=fullState();
   const totalCards=(fs.cards||[]).length;
   el.innerHTML=`<span>Thẻ đã thu phục: <b>${totalCards}</b></span><span>Vàng: <b>${fs.coins||0}</b></span><span>Thẻ mẫu: <b>${fs.blanks||0}</b></span>`;
+}
+function fillPresetModels(p){
+  const sel=$("#gemModelSel");if(!sel)return;
+  sel.innerHTML=AI_CFG[p].presets.map(x=>`<option value="${esc(x[0])}">${esc(x[1])}</option>`).join("");
 }
 function syncModelSelect(val){
   const sel=$("#gemModelSel");if(!sel)return;
@@ -2980,56 +3017,77 @@ function syncModelSelect(val){
   else if(val){const opt=document.createElement("option");opt.value=val;opt.textContent=val+" (Tùy chỉnh)";sel.appendChild(opt);sel.value=val}
 }
 function setGemStatus(msg,cls=""){const el=$("#gemStatus");if(!el)return;el.className="setmsg"+(cls?" "+cls:"");el.textContent=msg}
+function paintProvUI(p){
+  editProv=AI_CFG[p]?p:"gemini";
+  const cfg=AI_CFG[editProv];
+  document.querySelectorAll("#aiProvSeg button").forEach(b=>b.setAttribute("aria-selected",b.dataset.prov===editProv));
+  $("#aiKeyLbl").textContent=cfg.name+" API Key";
+  $("#aiProvHint").innerHTML=cfg.hint;
+  const keyIn=$("#gemKeyIn"),modIn=$("#gemModelIn");
+  keyIn.placeholder=cfg.ph;keyIn.value=getAiKey(editProv);keyIn.type="password";$("#gemKeyVis").textContent="Hiện";
+  fillPresetModels(editProv);
+  const curM=getAiModel(editProv);modIn.placeholder=cfg.defModel;modIn.value=curM;syncModelSelect(curM);
+  setGemStatus(getAiKey(editProv)?`Đang chọn ${cfg.name} · model: ${curM}`:`Chưa có ${cfg.name} API Key.`);
+}
 function openSettings(){
   SFX.pop();
-  const keyIn=$("#gemKeyIn"),modIn=$("#gemModelIn");
-  keyIn.value=getGemKey();keyIn.type="password";$("#gemKeyVis").textContent="Hiện";
-  const curM=getGemModel();modIn.value=curM;syncModelSelect(curM);
-  setGemStatus(getGemKey()?`Đang dùng model: ${curM}`:"Chưa có API Key. Hãy nhập key từ Google AI Studio.");
+  paintProvUI(getAiProv());
   paintBackupStats();
   openModal("settingsModal");
 }
 $("#setBtn").onclick=openSettings;
 $("#setTile").onclick=openSettings;
 const _nsb=$("#noticeSetBtn");if(_nsb)_nsb.onclick=openSettings;
+document.querySelectorAll("#aiProvSeg button").forEach(b=>b.onclick=()=>{SFX.tick();paintProvUI(b.dataset.prov)});
 $("#gemKeyVis").onclick=()=>{const inp=$("#gemKeyIn");const show=inp.type==="password";inp.type=show?"text":"password";$("#gemKeyVis").textContent=show?"Ẩn":"Hiện"};
-$("#gemKeyDel").onclick=()=>{setGemKey("");$("#gemKeyIn").value="";updateNotice();renderHome();setGemStatus("Đã xóa API Key khỏi trình duyệt.");toast("Đã xóa Gemini API Key.")};
+$("#gemKeyDel").onclick=()=>{setAiKey("",editProv);$("#gemKeyIn").value="";updateNotice();renderHome();setGemStatus(`Đã xóa ${AI_CFG[editProv].name} API Key khỏi trình duyệt.`);toast(`Đã xóa ${AI_CFG[editProv].name} API Key.`)};
 $("#gemModelSel").onchange=()=>{$("#gemModelIn").value=$("#gemModelSel").value};
 $("#gemModelIn").oninput=()=>{const v=$("#gemModelIn").value.trim();const sel=$("#gemModelSel");if([...sel.options].some(o=>o.value===v))sel.value=v};
 $("#gemLoadModels").onclick=async()=>{
-  const key=$("#gemKeyIn").value.trim()||getGemKey();
-  if(!key){setGemStatus("Hãy nhập API Key trước khi tải danh sách model.","err");$("#gemKeyIn").focus();return}
-  const btn=$("#gemLoadModels");btn.disabled=true;btn.textContent="Đang tải…";setGemStatus("Đang lấy danh sách model từ Google Gemini…");
+  const p=editProv,cfg=AI_CFG[p];
+  const key=$("#gemKeyIn").value.trim()||getAiKey(p);
+  if(!key){setGemStatus(`Hãy nhập ${cfg.name} API Key trước khi tải danh sách model.`,"err");$("#gemKeyIn").focus();return}
+  const btn=$("#gemLoadModels");btn.disabled=true;btn.textContent="Đang tải…";setGemStatus(`Đang lấy danh sách model từ ${cfg.name}…`);
   try{
-    const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
-    const data=await res.json().catch(()=>null);
-    if(!res.ok){
-      const msg=data?.error?.message||`HTTP ${res.status}`;
-      setGemStatus(`Không tải được danh sách model: ${msg}`,"err");return;
+    let res,data,list=[];
+    if(p==="groq"){
+      res=await fetch("https://api.groq.com/openai/v1/models",{headers:{"Authorization":"Bearer "+key}});
+      data=await res.json().catch(()=>null);
+      if(!res.ok){setGemStatus(`Không tải được danh sách model: ${data?.error?.message||"HTTP "+res.status}`,"err");return}
+      list=(data?.data||[])
+        .map(m=>({id:String(m.id||""),label:""}))
+        .filter(m=>m.id&&!/whisper|tts|guard|playai|orpheus|compound/i.test(m.id))
+        .sort((a,b)=>a.id.localeCompare(b.id));
+    }else{
+      res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+      data=await res.json().catch(()=>null);
+      if(!res.ok){setGemStatus(`Không tải được danh sách model: ${data?.error?.message||"HTTP "+res.status}`,"err");return}
+      list=(data?.models||[])
+        .filter(m=>Array.isArray(m.supportedGenerationMethods)&&m.supportedGenerationMethods.includes("generateContent"))
+        .map(m=>({id:String(m.name||"").replace(/^models\//,""),label:m.displayName||""}))
+        .filter(m=>m.id);
     }
-    const list=(data?.models||[])
-      .filter(m=>Array.isArray(m.supportedGenerationMethods)&&m.supportedGenerationMethods.includes("generateContent"))
-      .map(m=>({id:String(m.name||"").replace(/^models\//,""),label:m.displayName||""}))
-      .filter(m=>m.id);
-    if(!list.length){setGemStatus("Không tìm thấy model nào hỗ trợ generateContent.","err");return}
-    const sel=$("#gemModelSel");const cur=$("#gemModelIn").value.trim()||getGemModel();
+    if(!list.length){setGemStatus("Không tìm thấy model phù hợp.","err");return}
+    const sel=$("#gemModelSel");const cur=$("#gemModelIn").value.trim()||getAiModel(p);
     sel.innerHTML=list.map(m=>`<option value="${esc(m.id)}">${esc(m.id)}${m.label&&m.label!==m.id?" — "+esc(m.label):""}</option>`).join("");
+    const presetIds=cfg.presets.map(x=>x[0]);
     if(list.some(m=>m.id===cur)){sel.value=cur}
-    else{const pref=PRESET_MODELS.find(p=>list.some(m=>m.id===p))||list[0].id;sel.value=pref;$("#gemModelIn").value=pref}
-    setGemStatus(`Đã tải ${list.length} model hỗ trợ generateContent. Hãy chọn model rồi bấm "Lưu & Thử kết nối".`,"ok");
+    else{const pref=presetIds.find(id=>list.some(m=>m.id===id))||list[0].id;sel.value=pref;$("#gemModelIn").value=pref}
+    setGemStatus(`Đã tải ${list.length} model từ ${cfg.name}. Hãy chọn model rồi bấm "Lưu & Thử kết nối".`,"ok");
   }catch(e){setGemStatus("Lỗi kết nối mạng khi tải danh sách model.","err")}
   finally{btn.disabled=false;btn.textContent="Kiểm tra & Tải danh sách model"}
 };
 $("#gemSaveTest").onclick=async()=>{
+  const p=editProv,cfg=AI_CFG[p];
   const key=$("#gemKeyIn").value.trim();
-  const model=$("#gemModelIn").value.trim()||GEM_DEF_MODEL;
-  if(!key){setGemStatus("Vui lòng nhập Gemini API Key trước.","err");$("#gemKeyIn").focus();return}
-  setGemKey(key);setGemModel(model);syncModelSelect(model);updateNotice();renderHome();
+  const model=$("#gemModelIn").value.trim()||cfg.defModel;
+  if(!key){setGemStatus(`Vui lòng nhập ${cfg.name} API Key trước.`,"err");$("#gemKeyIn").focus();return}
+  setAiProv(p);setAiKey(key,p);setAiModel(model,p);syncModelSelect(model);updateNotice();renderHome();
   const btn=$("#gemSaveTest");btn.disabled=true;btn.textContent="Đang kiểm tra…";
-  setGemStatus(`Đang gửi yêu cầu thử tới ${model}…`);
+  setGemStatus(`Đang gửi yêu cầu thử tới ${cfg.name} (${model})…`);
   try{
     const res=await ask('Reply ONLY with this JSON: {"ok":true}',false);
-    if(res&&typeof res==="object"){SFX.right();setGemStatus(`Kết nối thành công! Model "${model}" đã sẵn sàng.`,"ok");toast("Đã lưu & kết nối Gemini AI thành công!")}
+    if(res&&typeof res==="object"){SFX.right();setGemStatus(`Kết nối thành công! Đang dùng ${cfg.name} · "${model}".`,"ok");toast(`Đã lưu & kết nối ${cfg.name} thành công!`)}
     else{setGemStatus("Đã lưu cấu hình nhưng phản hồi chưa đúng định dạng.","err")}
   }catch(e){SFX.wrong();setGemStatus(errMsg(e),"err")}
   finally{btn.disabled=false;btn.textContent="Lưu & Thử kết nối"}
