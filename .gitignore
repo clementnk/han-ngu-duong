@@ -1,0 +1,6 @@
+# Dữ liệu sao lưu cá nhân và file nén gốc (không đẩy lên repo công khai)
+HanNguDuong_data_*.json
+HanNguDuong_backup_*.json
+*.zip
+.DS_Store
+Thumbs.db
